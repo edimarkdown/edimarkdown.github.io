@@ -28,6 +28,7 @@ esas rutas, no una conversión automática de los archivos del usuario.
 | Notas | `[^nota]` y `[^nota]: Texto`; continuaciones con cuatro espacios |
 | Bibliografía | `[@clave]`, `@clave`, `[-@clave]`; biblioteca BibTeX o CSL JSON para componerlas |
 | Metadatos | YAML al inicio del archivo; los campos de formato son los documentados en el manual |
+| Comentarios | `<!-- … -->` en cualquier sitio y de una o varias líneas. No se ven en la hoja, lo de dentro no se interpreta y vuelven intactos al editarla ([ADR 17](docs/adr/0017-los-comentarios-html-cruzan-la-hoja-como-esqueletos-y-vuelven-intactos.md)); un `<!--` sin cerrar se ve como texto |
 
 ## Convenciones y límites
 
@@ -96,6 +97,7 @@ Las pruebas de navegador están en [`test/browser.test.mjs`](test/browser.test.m
 | Notas | Nota sencilla, llamada repetida y nota de dos párrafos | Hoja: cada llamada apunta al contenido correcto; archivo: tres llamadas conservadas |
 | Bibliografía | Parentética, narrativa, solo año, múltiple y con página | Hoja sin biblioteca: sintaxis conservada; archivo: claves, modo y localizador en el análisis de Pandoc; citeproc real compone las citas y dos referencias sin duplicarlas; reimportación ODT sin biblioteca: siguen siendo citas, no fórmulas |
 | YAML | Idioma y autor | Vuelta de la hoja: conserva los dos campos; las pruebas existentes de metadatos comprueban los destinos |
+| Comentarios | En línea con `$x$` y `[^nota]` dentro, y de bloque con un falso título | Hoja: no se ven ni cuentan como fórmula, nota o título; vuelta: texto idéntico; HTML exportado: el comentario llega tal cual |
 
 Los casos que necesitan archivos o interacción adicionales siguen teniendo pruebas
 propias: `las imágenes con ruta relativa se ven al vincular su carpeta`,

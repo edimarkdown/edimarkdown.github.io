@@ -1312,6 +1312,7 @@ test('perfil Markdown: la hoja y su edición conservan la estructura y el texto'
       image: sheet.querySelector('img')?.getAttribute('alt'),
       quote: sheet.querySelector('blockquote')?.textContent.trim(),
       nested: sheet.querySelector('ul ul li')?.textContent,
+      commentHidden: !/nota interna|para quien edita/.test(sheet.textContent),
     };
   });
   const before = await inspect();
@@ -1329,6 +1330,7 @@ test('perfil Markdown: la hoja y su edición conservan la estructura y el texto'
   assert.equal(before.quote, 'Una cita en bloque.');
   assert.equal(before.nested, 'Anidado');
   assert.ok(before.code.includes('H~2~O y $a^2$'));
+  assert.ok(before.commentHidden, 'un comentario se ve en la hoja');
   assertProfile(await page.evaluate(inspectProfile));
   await page.emulateMedia({ media: 'print' });
   assertProfile(await page.evaluate(inspectProfile));
@@ -1352,6 +1354,10 @@ test('perfil Markdown: la hoja y su edición conservan la estructura y el texto'
     assert.ok(edited.includes(fragment), `se alteró la sintaxis de ${fragment}`);
   }
   assert.ok(edited.includes('Final del documento. Edición comprobada.'), 'la edición real no llegó al Markdown');
+  for (const comentario of ['<!-- nota interna con $x$ y [^nota] -->',
+    '<!--\nComentario de varias líneas para quien edita:\n## no es un título\n-->']) {
+    assert.ok(edited.includes(comentario), `se perdió o cambió el comentario ${comentario}:\n${edited}`);
+  }
   await page.evaluate(md => { markdownEditor.setValue(md); updateHtml(); }, edited);
   await page.locator('#html-output .katex').first().waitFor();
   assert.deepEqual(await inspect(), before, `cambió el significado al editar la hoja:\n${edited}`);
@@ -1360,6 +1366,8 @@ test('perfil Markdown: la hoja y su edición conservan la estructura y el texto'
   const exported = await runPandoc(`-f ${MARKDOWN_READER_NO_AUTO_IDS} -t html --mathjax`, normalizeThematicBreaks(edited));
   assert.ok(exported.bytes.length, exported.stderr.join('\n'));
   assert.ok(new TextDecoder().decode(exported.bytes).includes('Edición comprobada.'), 'la edición no llegó a la exportación');
+  assert.ok(new TextDecoder().decode(exported.bytes).includes('<!-- nota interna con $x$ y [^nota] -->'),
+    'el comentario no llegó al HTML exportado');
   const converted = await page.evaluate(html => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     return {
@@ -4388,6 +4396,171 @@ test('el audio y el vídeo escritos a mano sobreviven a escribir en la hoja', as
   assert.match(markdown, /<audio[^>]*example\.org\/podcast\.mp3/, 'el reproductor de audio se ha perdido');
   assert.match(markdown, /<figcaption>Pódcast<\/figcaption>/, 'el pie del audio se ha perdido');
   assert.match(markdown, /<iframe[^>]*youtube\.com\/embed\/MQftUe8Y2ds/, 'el vídeo se ha perdido');
+});
+
+/*
+  Los comentarios HTML son del documento aunque no se vean. Un artículo que
+  guarda sus notas internas en un `<!-- … -->` bajo el título las perdía en
+  cuanto se escribía una letra en la hoja: Turndown solo convierte texto y
+  elementos, y el comentario desaparecía del Markdown y del archivo al
+  guardar. Tienen que volver tal cual, en cualquier sitio y con lo que lleven
+  dentro, que no es Markdown: ni fórmulas, ni notas, ni marcas.
+*/
+const DOCUMENTO_CON_COMENTARIOS = [
+  '# Un artículo con notas',
+  '',
+  '<!--',
+  'Entrada de WordPress: 1234. Revisado el 28/11/2026 a las 7:41.',
+  '',
+  'Extracto (pasar con --extracto):',
+  '- uno, **dos** y `tres`',
+  '# no es un título',
+  '[^1]: tampoco es una nota',
+  'Precio: $5 y $x^2$, \\(y\\) <b>sin</b> etiquetas.',
+  '    sangrado',
+  '-->',
+  '',
+  'Primer párrafo con un comentario <!-- en línea --> dentro.',
+  '',
+  '<!-- una línea entre párrafos -->',
+  '',
+  'Segundo párrafo con nota.[^n]',
+  '',
+  '- punto uno',
+  '- punto dos <!-- junto al punto -->',
+  '',
+  '1. primero',
+  '',
+  '   <!--',
+  '   dentro de la lista',
+  '     y más sangrado',
+  '   -->',
+  '',
+  '2. segundo',
+  '',
+  '> Una cita',
+  '>',
+  '> <!--',
+  '> comentario en la cita',
+  '> -->',
+  '',
+  '<figure><audio controls="" src="https://example.org/podcast.mp3"></audio><!-- en la figura --><figcaption>Pódcast</figcaption></figure>',
+  '',
+  '| a <!-- en la celda --> | b |',
+  '| --- | --- |',
+  '| 1 | 2 |',
+  '',
+  'Final.',
+  '',
+  '[^n]: La nota <!-- con su comentario --> al pie.',
+  '',
+].join('\n');
+
+// Al volver de la hoja, Turndown deja espacios al final de algunas líneas
+// (`> ` en la línea en blanco de una cita) y una línea en blanco de más tras
+// una lista numerada separada, haya comentarios o no.
+const sinSangriasSueltas = texto => texto.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trimEnd();
+
+async function escribirAlFinalDeLaHoja(page, texto, esperado = `Final.${texto}`) {
+  await page.locator('#html-output > p:last-of-type').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(texto);
+  await page.waitForFunction(t => document.querySelector('#markdown-input').value.includes(t), esperado);
+  return page.locator('#markdown-input').inputValue();
+}
+
+test('los comentarios HTML sobreviven enteros a escribir en la hoja y no se ven en ella', async (t) => {
+  const { context, page } = await openApp();
+  t.after(() => context.close());
+  await page.evaluate(m => { markdownEditor.setValue(m); updateHtml(); }, DOCUMENTO_CON_COMENTARIOS);
+  await page.waitForTimeout(300);
+
+  const hoja = await page.evaluate(() => {
+    const sheet = document.getElementById('html-output');
+    const comentarios = [];
+    const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_COMMENT);
+    while (walker.nextNode()) comentarios.push(walker.currentNode.data);
+    return { texto: sheet.textContent, comentarios, katex: sheet.querySelectorAll('.katex').length };
+  });
+  for (const oculto of ['Entrada de WordPress', 'en línea', 'entre párrafos', 'junto al punto',
+    'dentro de la lista', 'comentario en la cita', 'con su comentario', 'en la figura', 'en la celda',
+    '-->', '@@']) {
+    assert.ok(!hoja.texto.includes(oculto), `«${oculto}» se ve en la hoja`);
+  }
+  assert.equal(hoja.katex, 0, 'una fórmula de dentro del comentario se ha pintado');
+  assert.ok(hoja.texto.includes('Final.') && hoja.texto.includes('Una cita') && hoja.texto.includes('al pie'));
+  assert.equal(await page.locator('#html-output audio').count(), 1, 'el audio no está en la hoja');
+  assert.equal(await page.locator('#html-output table td').count(), 2, 'la tabla no está en la hoja');
+  // En la hoja, cada comentario lleva lo que escribió el autor, no un sustituto.
+  assert.ok(hoja.comentarios.some(c => c.includes('Precio: $5 y $x^2$, \\(y\\) <b>sin</b>')), JSON.stringify(hoja.comentarios));
+  assert.ok(hoja.comentarios.includes(' con su comentario '), JSON.stringify(hoja.comentarios));
+
+  const markdown = await escribirAlFinalDeLaHoja(page, ' X');
+  assert.equal(sinSangriasSueltas(markdown), sinSangriasSueltas(DOCUMENTO_CON_COMENTARIOS.replace('Final.', 'Final. X')));
+  // Y una segunda vuelta no cambia nada más.
+  const otraVez = await escribirAlFinalDeLaHoja(page, 'Y', 'Final. XY');
+  assert.equal(sinSangriasSueltas(otraVez), sinSangriasSueltas(DOCUMENTO_CON_COMENTARIOS.replace('Final.', 'Final. XY')));
+});
+
+test('un <!-- sin cerrar no se come el resto del documento', async (t) => {
+  const { context, page } = await openApp();
+  t.after(() => context.close());
+  const md = '# Título\n\nUno <!-- se olvidó cerrarlo\n\n<!-- este tampoco\n\n- un punto\n\nFinal.\n';
+  await page.evaluate(m => { markdownEditor.setValue(m); updateHtml(); }, md);
+  await page.waitForTimeout(300);
+  const texto = await page.locator('#html-output').textContent();
+  // Se ve como texto, que es lo que avisa de que falta cerrarlo.
+  assert.ok(texto.includes('Uno <!-- se olvidó cerrarlo'), texto);
+  assert.ok(texto.includes('<!-- este tampoco'), texto);
+  assert.equal(await page.locator('#html-output li').count(), 1, 'la lista de después ha desaparecido');
+  const markdown = await escribirAlFinalDeLaHoja(page, ' X');
+  assert.equal(sinSangriasSueltas(markdown), sinSangriasSueltas(md.replace('Final.', 'Final. X')));
+});
+
+/*
+  Lo pegado de Word o de una web trae comentarios suyos —las viñetas de Word
+  van entre `<!--[if !supportLists]-->`— que no son del documento: ahora que la
+  hoja devuelve sus comentarios al Markdown, se quedan fuera al pegar.
+  Chromium ya los tira al insertar; Firefox los mete en la hoja.
+*/
+test('pegar en la hoja no mete los comentarios de Word, y conserva los del documento', async (t) => {
+  const { context, page } = await openApp();
+  t.after(() => context.close());
+  const md = '# Pegar\n\n<!-- nota del documento -->\n\nFinal.\n';
+  await page.evaluate(m => { markdownEditor.setValue(m); updateHtml(); }, md);
+  await page.waitForTimeout(300);
+  await page.locator('#html-output > p:last-of-type').click();
+  await page.keyboard.press('End');
+  const word = '<html><body><!--StartFragment--><p class="MsoListParagraph"><!--[if !supportLists]-->'
+    + '<span>·</span><!--[endif]-->Texto de Word<!-- comentario de Word --></p><!--EndFragment--></body></html>';
+  await page.evaluate(html => {
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: {
+        getData: type => (type === 'text/html' ? html : (type === 'text/plain' ? '·Texto de Word' : '')),
+        files: [],
+        items: [],
+        types: ['text/html', 'text/plain'],
+      },
+    });
+    document.getElementById('html-output').dispatchEvent(event);
+  }, word);
+  await page.waitForFunction(() => document.querySelector('#markdown-input').value.includes('Texto de Word'));
+  const markdown = await page.locator('#markdown-input').inputValue();
+  assert.ok(markdown.includes('<!-- nota del documento -->'), markdown);
+  assert.doesNotMatch(markdown, /supportLists|endif|comentario de Word|Fragment/, markdown);
+});
+
+test('un comentario escrito como código se ve como código y vuelve igual', async (t) => {
+  const { context, page } = await openApp();
+  t.after(() => context.close());
+  const md = '# Código\n\nEn línea: `<!-- nota -->` y `a<!--b`.\n\n```html\n<!-- en bloque\n  de dos líneas -->\n```\n\nFinal.\n';
+  await page.evaluate(m => { markdownEditor.setValue(m); updateHtml(); }, md);
+  await page.waitForTimeout(300);
+  const codigos = await page.locator('#html-output code').allTextContents();
+  assert.deepEqual(codigos, ['<!-- nota -->', 'a<!--b', '<!-- en bloque\n  de dos líneas -->\n']);
+  const markdown = await escribirAlFinalDeLaHoja(page, ' X');
+  assert.equal(sinSangriasSueltas(markdown), sinSangriasSueltas(md.replace('Final.', 'Final. X')));
 });
 
 /*

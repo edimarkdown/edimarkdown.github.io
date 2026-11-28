@@ -1,6 +1,6 @@
 {
   "name": "edimarkdown.github.io",
-  "version": "3.5.11",
+  "version": "3.5.12",
   "description": "Editor de Markdown con LaTeX que exporta a Word, LibreOffice, PDF, EPUB y otros formatos.",
   "main": "i18n.js",
   "scripts": {
@@ -11,6 +11,7 @@
     "desktop:build": "tauri build",
     "test": "node --test test/prepare.test.mjs test/pdf-runtime.test.mjs",
     "test:assets": "node --test test/asset-paths.test.mjs",
+    "test:comments": "node --test test/html-comments.test.mjs",
     "test:format": "node --test test/document-format.test.mjs",
     "test:office": "node --test test/office-format.test.mjs",
     "test:bibliography": "node --test test/bibliography.test.mjs",
@@ -20,7 +21,7 @@
     "pretest:browser": "npm run build:desktop",
     "test:browser": "node --test --test-concurrency=1 test/browser.test.mjs",
     "test:export": "node --test --test-concurrency=1 test/epub-export.test.mjs",
-    "test:all": "npm run test && npm run test:assets && npm run test:format && npm run test:office && npm run test:bibliography && npm run test:profiles && npm run test:platform && npm run test:updater && npm run test:export"
+    "test:all": "npm run test && npm run test:assets && npm run test:comments && npm run test:format && npm run test:office && npm run test:bibliography && npm run test:profiles && npm run test:platform && npm run test:updater && npm run test:export"
   },
   "repository": {
     "type": "git",

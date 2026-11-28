@@ -107,6 +107,13 @@ Segunda línea con salto visible.
 
 Un párrafo independiente.
 
+Un párrafo con un comentario <!-- nota interna con $x$ y [^nota] --> que no se ve.
+
+<!--
+Comentario de varias líneas para quien edita:
+## no es un título
+-->
+
 ## Encabezados de todos los niveles
 
 ### Ejemplo H3

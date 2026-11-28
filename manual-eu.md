@@ -233,6 +233,8 @@ EdiMarkdownek GitHub Flavored Markdown-ekin (GFM) bateragarria den oinarri bat e
 
 Hedapenak LaTeX formulak, `[^oharra]` oin-oharrak, `[@giltza]` bibliografia-aipuak, YAML metadatuak, `H~2~O` azpiindizeak, `m^2^` goi-indizeak eta Mermaid diagramak dira.
 
+HTML iruzkinek (`<!-- … -->`) dokumentuan oharrak uzteko balio dute: ez dira editore bisualean ikusten, eta idatzi bezala gordetzen dira editatzean eta gordetzean. Ixteko `-->` falta bada, iruzkina testu gisa ikusten da, nabaritzeko.
+
 **Mugak**: Pandoc-en hedapen guztiak ez daude bermatuta orri bisualean agertzeko. Definizio-zerrendak, sareta-taulak edo `:::` blokeak profil komunetik kanpo geratzen dira, nahiz eta Markdown editorean idatzi ditzakezun eta esportaziora heltzen diren.
 
 ---

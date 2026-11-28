@@ -233,6 +233,8 @@ EdiMarkdown uses a base compatible with GitHub Flavored Markdown (GFM), extended
 
 Extensions include LaTeX formulas, footnotes `[^note]`, bibliographic citations `[@key]`, YAML metadata, subscripts `H~2~O`, superscripts `m^2^` and Mermaid diagrams.
 
+HTML comments (`<!-- … -->`) let you leave notes in the document: they are not shown in the visual editor and are kept exactly as written when you edit and save. If the closing `-->` is missing, the comment shows as text so that it stands out.
+
 **Limits**: not every Pandoc extension is guaranteed to appear on the visual sheet. Definition lists, grid tables or `:::` blocks fall outside the common profile, though you can still write them in the Markdown editor and they will carry over on export.
 
 ---

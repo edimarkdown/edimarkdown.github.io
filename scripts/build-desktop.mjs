@@ -14,6 +14,7 @@ const appFiles = [
   'desktop-updater.js',
   'document-format.js',
   'format-profiles.js',
+  'html-comments.js',
   'favicon.ico',
   'i18n.js',
   'index.html',

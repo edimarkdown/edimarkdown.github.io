@@ -3,7 +3,7 @@
   y src-tauri/Cargo.toml; una prueba de test/desktop-updater.test.mjs vigila que
   las cuatro coincidan.
 */
-const APP_VERSION = '3.5.11';
+const APP_VERSION = '3.5.12';
 /*
   «No volver a mostrar» vale para siempre. Hasta la 3.5.0 la clave llevaba la
   versión y el aviso volvía con cada versión nueva; quien lo descartó entonces
@@ -641,6 +641,15 @@ function stripUnsafeHtml(html) {
     if (typeof html !== 'string' || !html.includes('<')) return html;
     const container = createInertContainer(html);
     container.querySelectorAll('script, iframe, object, embed').forEach((node) => node.remove());
+    /*
+      Y los comentarios: Word marca con ellos sus viñetas y sus condicionales
+      (`<!--[if !supportLists]-->`), y una web, sus fragmentos. No son del
+      documento, y la hoja devuelve al Markdown todo comentario que contenga.
+    */
+    const comentarios = container.ownerDocument.createTreeWalker(container, NodeFilter.SHOW_COMMENT);
+    const ajenos = [];
+    while (comentarios.nextNode()) ajenos.push(comentarios.currentNode);
+    ajenos.forEach((node) => node.remove());
     container.querySelectorAll('*').forEach((element) => {
         Array.from(element.attributes).forEach((attribute) => {
             const name = attribute.name.toLowerCase();
@@ -5134,9 +5143,11 @@ function restoreOriginalStyles(root) {
   como las fórmulas, y la regla `edimarkStyle` lo devuelve tal cual.
 */
 let documentStylesInTransit = [];
+let sheetCommentsInTransit = [];
 
-function turndownKeepingDocumentStyles(html) {
+function turndownKeepingDocumentStyles(html, comments = []) {
     documentStylesInTransit = [];
+    sheetCommentsInTransit = comments;
     const marcado = String(html || '').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, bloque => {
         documentStylesInTransit.push(bloque);
         // Con algo dentro: Turndown salta las reglas con un elemento vacío.
@@ -5146,7 +5157,90 @@ function turndownKeepingDocumentStyles(html) {
         return turndownService.turndown(marcado);
     } finally {
         documentStylesInTransit = [];
+        sheetCommentsInTransit = [];
     }
+}
+
+/*
+  Los comentarios HTML del documento (html-comments.js). Sin el módulo, el
+  documento se pinta como antes: con sus comentarios crudos.
+*/
+const htmlCommentUtils = (typeof window !== 'undefined' && window.EdiMarkHtmlComments) || null;
+
+function setAsideHtmlComments(markdown) {
+    if (!htmlCommentUtils) return { text: markdown, comments: [] };
+    return htmlCommentUtils.setAsideMarkdownComments(markdown);
+}
+
+// También sin comentarios cerrados: un `<!--` sin cerrar deja su marca.
+function restoreHtmlCommentsInHtml(html, comments) {
+    return htmlCommentUtils ? htmlCommentUtils.restoreCommentsInHtml(html, comments) : html;
+}
+
+function restoreHtmlCommentsInMarkdown(markdown, comments) {
+    return htmlCommentUtils ? htmlCommentUtils.restoreCommentsInMarkdown(markdown, comments) : markdown;
+}
+
+/*
+  Turndown no convierte los comentarios: recorre solo texto y elementos, así
+  que un `<!-- … -->` de la hoja no llegaba al Markdown y desaparecía al
+  guardar. Cada comentario de la hoja cruza la conversión como un elemento
+  propio, que la regla `edimarkComment` cambia por su esqueleto; el Markdown
+  que sale lo devuelve a su texto. Se anota si estaba entre bloques, para
+  dejarlo en un bloque suyo, o dentro de un párrafo.
+
+  Solo llegan los del documento: el HTML pegado de Word o de una web trae los
+  suyos (`<!--StartFragment-->`, condicionales de Office), y `stripUnsafeHtml`
+  los quita antes de que entren en la hoja.
+*/
+const BLOQUES_DE_LA_HOJA = new Set([
+    'ADDRESS', 'ARTICLE', 'ASIDE', 'AUDIO', 'BLOCKQUOTE', 'DETAILS', 'DIV', 'DL', 'FIELDSET',
+    'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER',
+    'HR', 'IFRAME', 'LI', 'MAIN', 'NAV', 'OL', 'P', 'PRE', 'SECTION', 'STYLE', 'TABLE', 'UL', 'VIDEO',
+]);
+
+function comentarioEntreBloques(node) {
+    const vecino = (direccion) => {
+        let actual = node[direccion];
+        while (actual && actual.nodeType === 3 && !actual.data.trim()) actual = actual[direccion];
+        return actual;
+    };
+    return [vecino('previousSibling'), vecino('nextSibling')].every(otro => (
+        !otro || (otro.nodeType === 1 && BLOQUES_DE_LA_HOJA.has(otro.nodeName))
+        || (otro.nodeType === 8)
+    ));
+}
+
+function setAsideSheetComments(html) {
+    const comments = [];
+    if (!htmlCommentUtils || typeof html !== 'string' || !html.includes('<!--')) return { html, comments };
+    const container = createInertContainer(html);
+    const walker = container.ownerDocument.createTreeWalker(container, NodeFilter.SHOW_COMMENT);
+    const nodos = [];
+    while (walker.nextNode()) nodos.push(walker.currentNode);
+    if (!nodos.length) return { html, comments };
+    const bloques = nodos.map(comentarioEntreBloques);
+    nodos.forEach((nodo, indice) => {
+        const marca = container.ownerDocument.createElement('edimark-comment');
+        marca.setAttribute('data-edimark-comment', String(comments.length));
+        marca.textContent = '.';
+        comments.push({ raw: `<!--${nodo.data}-->`, quoted: false, block: bloques[indice] });
+        nodo.replaceWith(marca);
+    });
+    return { html: container.innerHTML, comments };
+}
+
+function restoreSheetComments(markdown, comments) {
+    if (!comments.length) return markdown;
+    /*
+      Lo que Turndown deja tal cual (un audio en su figura, una tabla que no
+      cabe en Markdown) sale con su HTML, y con él la marca del comentario.
+    */
+    const conMarcas = markdown.replace(
+        /<edimark-comment data-edimark-comment="(\d+)">\.<\/edimark-comment>/g,
+        (marca, indice) => (comments[Number(indice)] || { raw: '' }).raw,
+    );
+    return htmlCommentUtils.restoreCommentsInMarkdown(conMarcas, comments);
 }
 
 function previewFragmentFromHtml(html) {
@@ -5928,7 +6022,7 @@ function renderPreviewFootnotes(notes) {
     const title = escapeHtmlEntities(getTranslation('footnotes_title', 'Notas'));
     const backLabel = escapeHtmlEntities(getTranslation('footnote_back_label', 'Volver al texto'));
     const items = notes.map(note => {
-        const encoded = escapeHtmlEntities(encodeURIComponent(note.content));
+        const encoded = escapeHtmlEntities(encodeURIComponent(note.source ?? note.content));
         const body = marked.parse(note.content || '');
         const backlinks = note.references.map((referenceId, index) => (
             `<a class="footnote-back" href="#${referenceId}" aria-label="${backLabel}">↩${note.references.length > 1 ? `<sup>${index + 1}</sup>` : ''}</a>`
@@ -5957,13 +6051,21 @@ function updateHtml() {
     }
     refreshLinkedImagesUi(fullMarkdown, docs.find(d => d.id === currentId));
 
-    const { text: markdownWithoutMath, segments: mathSegments } = protectMathSegments(markdownText);
+    /*
+      Los comentarios HTML se apartan antes que nada: lo que llevan dentro no
+      es Markdown, y ni las fórmulas ni las notas al pie tienen que buscar en
+      ellos. Vuelven al HTML ya hecho, tal cual (html-comments.js).
+    */
+    const { text: markdownWithoutComments, comments: htmlComments } = setAsideHtmlComments(markdownText);
+    const { text: markdownWithoutMath, segments: mathSegments } = protectMathSegments(markdownWithoutComments);
     const sanitizedText = preserveMarkdownEscapes(markdownWithoutMath);
     
     if (window.marked) {
         const footnotes = preparePreviewFootnotes(sanitizedText);
+        // Lo que guarda cada nota para volver al Markdown lleva sus comentarios.
+        footnotes.notes.forEach(note => { note.source = restoreHtmlCommentsInMarkdown(note.content, htmlComments); });
         const parsedHtml = marked.parse(footnotes.markdown) + renderPreviewFootnotes(footnotes.notes);
-        const restoredHtml = restoreMathSegments(parsedHtml, mathSegments);
+        const restoredHtml = restoreHtmlCommentsInHtml(restoreMathSegments(parsedHtml, mathSegments), htmlComments);
         htmlOutput.replaceChildren(previewFragmentFromHtml(restoredHtml));
         // Antes del índice de líneas: cada diagrama ocupa el sitio de su bloque.
         if (window.EdiMarkMermaid) window.EdiMarkMermaid.prepare(htmlOutput);
@@ -6067,10 +6169,13 @@ function updateMarkdown() {
     const canUpdateMarkdown = !markdownEditor.hasFocus() || forceMarkdownUpdate;
     if (turndownService && canUpdateMarkdown) {
         const sanitizedPreview = sanitizeHtmlForMarkdown(previewHtml);
-        const { text: previewWithoutMath, segments: previewMathSegments } = protectMathSegments(sanitizedPreview);
-        let markdownFromPreview = turndownKeepingDocumentStyles(previewWithoutMath);
+        const { html: previewWithoutComments, comments: sheetComments } = setAsideSheetComments(sanitizedPreview);
+        const { text: previewWithoutMath, segments: previewMathSegments } = protectMathSegments(previewWithoutComments);
+        let markdownFromPreview = turndownKeepingDocumentStyles(previewWithoutMath, sheetComments);
         markdownFromPreview = restoreMathSegments(markdownFromPreview, previewMathSegments);
         markdownFromPreview = normalizeMathEscapes(markdownFromPreview);
+        // Los comentarios, lo último: nada de lo anterior tiene que tocarlos.
+        markdownFromPreview = restoreSheetComments(markdownFromPreview, sheetComments);
         const currentMarkdown = markdownEditor.getValue();
         /*
           La vista previa no muestra los metadatos, así que lo que vuelve de
@@ -7983,7 +8088,7 @@ async function importFileWithPandoc(file, { index = 1, total = 1 } = {}) {
     }
     if (format === 'pdf') {
         try {
-            const { importPdf } = await import('./pdf-import.js?v=3.5.11');
+            const { importPdf } = await import('./pdf-import.js?v=3.5.12');
             const name = getSafeDocumentName(file.name);
             // Crear el documento ocurre dentro del diálogo, que se queda a la
             // vista avisando: con un informe entero no es cosa de un instante.
@@ -11400,6 +11505,16 @@ window.onload = async () => {
                     });
                 const apertura = ['div', ...atributos].join(' ');
                 return `\n\n<${apertura}>\n\n${content.trim()}\n\n</div>\n\n`;
+            },
+        });
+        turndownService.addRule('edimarkComment', {
+            filter: node => node.nodeName === 'EDIMARK-COMMENT' && node.hasAttribute('data-edimark-comment'),
+            replacement: (content, node) => {
+                const indice = Number(node.getAttribute('data-edimark-comment'));
+                const comentario = sheetCommentsInTransit[indice];
+                if (!comentario || !htmlCommentUtils) return '';
+                const esqueleto = htmlCommentUtils.commentSkeleton(comentario.raw, indice);
+                return comentario.block ? `\n\n${esqueleto}\n\n` : esqueleto;
             },
         });
         turndownService.addRule('edimarkFootnoteReference', {

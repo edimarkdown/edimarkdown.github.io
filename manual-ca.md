@@ -233,6 +233,8 @@ EdiMarkdown utilitza una base compatible amb GitHub Flavored Markdown (GFM), amp
 
 Les ampliacions són les fórmules LaTeX, les notes al peu `[^nota]`, les cites bibliogràfiques `[@clau]`, les metadades YAML, els subíndexs `H~2~O`, els superíndexs `m^2^` i els diagrames Mermaid.
 
+Els comentaris HTML (`<!-- … -->`) serveixen per deixar notes al document: no es veuen a l'editor visual i es conserven tal qual en editar i en desar. Si falta el `-->` que el tanca, el comentari es veu com a text, perquè es noti.
+
 **Límits**: no totes les extensions de Pandoc es veuen al full visual. Les llistes de definicions, les taules de graella o els blocs `:::` queden fora del perfil comú, encara que els pots escriure igualment a l'editor Markdown i arribaran a l'exportació.
 
 ---

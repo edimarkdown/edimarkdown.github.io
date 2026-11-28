@@ -4,6 +4,12 @@ Todos los cambios de EdiMarkdown (antes EdiMarkWeb), de la versión más recient
 
 El formato sigue la idea de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y la numeración, [versionado semántico](https://semver.org/lang/es/).
 
+## [3.5.12] - 2026-11-28
+
+- Los comentarios HTML (`<!-- … -->`) ya no se pierden al escribir en el editor visual. Antes, bastaba una letra en la hoja para que todos los comentarios del documento desaparecieran del Markdown y, al guardar, del archivo: las notas internas de un artículo, su extracto o lo que hubiera que recordar. Ahora vuelven tal cual, estén donde estén y tengan las líneas que tengan, y siguen sin verse en la hoja.
+- Lo que va dentro de un comentario no se interpreta: una línea que empiece por `[^1]:` se queda en él. Antes la hoja la sacaba del comentario y la trataba como una nota al pie.
+- Un `<!--` que nadie cierra se ve como texto. Antes escondía todo lo que venía detrás, y lo escondido se perdía al editar en la hoja.
+
 ## [3.5.11] - 2026-11-19
 
 - El documento recuerda qué perfil de formato se le aplicó. Al volver a abrir sus opciones, el perfil sale elegido, y con «(modificado)» si después se ha cambiado algún ajuste. Antes salía siempre «Ninguno», aunque el documento conservara la cabecera, el pie y el resto de ajustes del perfil, y parecía que el perfil no se había cargado. Un documento anterior a esta versión también muestra su perfil si sus ajustes son exactamente los de uno guardado.

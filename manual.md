@@ -233,6 +233,8 @@ EdiMarkdown usa una base compatible con GitHub Flavored Markdown (GFM), ampliada
 
 Las ampliaciones son las fórmulas LaTeX, las notas al pie `[^nota]`, las citas bibliográficas `[@clave]`, los metadatos YAML, los subíndices `H~2~O`, los superíndices `m^2^` y los diagramas Mermaid.
 
+Los comentarios HTML (`<!-- … -->`) sirven para dejar notas en el documento: no se ven en el editor visual y se conservan tal cual al editar y al guardar. Si falta el `-->` que lo cierra, el comentario se ve como texto, para que se note.
+
 **Límites**: no todas las extensiones de Pandoc se ven en la hoja visual. Las listas de definiciones, las tablas de rejilla o los bloques `:::` quedan fuera del perfil común, aunque puedes escribirlas igualmente en el editor Markdown y llegarán a la exportación.
 
 ---
