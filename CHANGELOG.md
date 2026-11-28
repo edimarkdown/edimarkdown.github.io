@@ -4,6 +4,11 @@ Todos los cambios de EdiMarkdown (antes EdiMarkWeb), de la versión más recient
 
 El formato sigue la idea de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y la numeración, [versionado semántico](https://semver.org/lang/es/).
 
+## [3.5.13] - 2026-11-28
+
+- Al escribir en el editor visual ya no aparecen espacios duros en el Markdown. Para que se vea un espacio escrito junto a otro o al final de una línea, el navegador lo convierte en un espacio duro, invisible en el texto, y ese carácter llegaba al archivo: pasaba al escribir dos espacios seguidos, al acabar un párrafo con un espacio y, en Firefox con la ventana estrecha, al escribir al final de una línea. Los espacios duros que se ponen a propósito entre dos palabras, como en «10 km», se conservan.
+- Las líneas en blanco de una cita vuelven como `>`, sin un espacio detrás, y una lista con líneas en blanco entre sus puntos ya no deja tras cada punto una línea con solo espacios. Antes, con escribir una letra en la hoja, el archivo se llenaba de espacios al final de línea donde no se había tocado nada.
+
 ## [3.5.12] - 2026-11-28
 
 - Los comentarios HTML (`<!-- … -->`) ya no se pierden al escribir en el editor visual. Antes, bastaba una letra en la hoja para que todos los comentarios del documento desaparecieran del Markdown y, al guardar, del archivo: las notas internas de un artículo, su extracto o lo que hubiera que recordar. Ahora vuelven tal cual, estén donde estén y tengan las líneas que tengan, y siguen sin verse en la hoja.

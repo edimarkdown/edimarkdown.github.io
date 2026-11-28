@@ -4456,10 +4456,8 @@ const DOCUMENTO_CON_COMENTARIOS = [
   '',
 ].join('\n');
 
-// Al volver de la hoja, Turndown deja espacios al final de algunas líneas
-// (`> ` en la línea en blanco de una cita) y una línea en blanco de más tras
-// una lista numerada separada, haya comentarios o no.
-const sinSangriasSueltas = texto => texto.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trimEnd();
+// Lo que vuelve de la hoja no lleva el salto de línea del final del archivo.
+const sinSaltoFinal = texto => texto.trimEnd();
 
 async function escribirAlFinalDeLaHoja(page, texto, esperado = `Final.${texto}`) {
   await page.locator('#html-output > p:last-of-type').click();
@@ -4496,10 +4494,59 @@ test('los comentarios HTML sobreviven enteros a escribir en la hoja y no se ven 
   assert.ok(hoja.comentarios.includes(' con su comentario '), JSON.stringify(hoja.comentarios));
 
   const markdown = await escribirAlFinalDeLaHoja(page, ' X');
-  assert.equal(sinSangriasSueltas(markdown), sinSangriasSueltas(DOCUMENTO_CON_COMENTARIOS.replace('Final.', 'Final. X')));
+  assert.equal(sinSaltoFinal(markdown), sinSaltoFinal(DOCUMENTO_CON_COMENTARIOS.replace('Final.', 'Final. X')));
   // Y una segunda vuelta no cambia nada más.
   const otraVez = await escribirAlFinalDeLaHoja(page, 'Y', 'Final. XY');
-  assert.equal(sinSangriasSueltas(otraVez), sinSangriasSueltas(DOCUMENTO_CON_COMENTARIOS.replace('Final.', 'Final. XY')));
+  assert.equal(sinSaltoFinal(otraVez), sinSaltoFinal(DOCUMENTO_CON_COMENTARIOS.replace('Final.', 'Final. XY')));
+});
+
+/*
+  Los espacios duros que pone el navegador al editar no son del documento.
+  Para que un espacio escrito junto a otro, o al final de una línea, se siga
+  viendo, el navegador lo convierte en U+00A0, y ese carácter llegaba al
+  Markdown. En Firefox con la ventana estrecha bastaba con escribir al final
+  de una línea partida. Los que escribe el autor, entre dos palabras, se
+  quedan.
+*/
+test('escribir en la hoja no deja en el Markdown los espacios duros del navegador', async (t) => {
+  const { context, page } = await openApp();
+  t.after(() => context.close());
+  await page.setViewportSize({ width: 390, height: 844 });
+  const md = '# Espacios\n\nUn párrafo largo que ocupa varias líneas en una pantalla estrecha, con 10 km '
+    + 'escritos con un espacio duro del autor, y que sigue un poco más para partirse otra vez.\n\nFinal.\n';
+  await page.evaluate(m => { markdownEditor.setValue(m); updateHtml(); }, md);
+  await page.waitForTimeout(300);
+  const parrafo = page.locator('#html-output > p').first();
+  await parrafo.click({ position: { x: 10, y: 5 } });
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Z');
+  await page.waitForFunction(() => /Z/.test(document.querySelector('#markdown-input').value));
+  // Y un espacio al final del párrafo, que el navegador también endurece.
+  await page.locator('#html-output > p:last-of-type').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('  Y ');
+  await page.waitForFunction(() => /Final\.\s+Y/.test(document.querySelector('#markdown-input').value));
+  const markdown = await page.locator('#markdown-input').inputValue();
+  assert.ok(markdown.includes('10 km'), `se perdió el espacio duro del autor:\n${JSON.stringify(markdown)}`);
+  assert.equal((markdown.match(/ /g) || []).length, 1, `quedan espacios duros del navegador:\n${JSON.stringify(markdown)}`);
+});
+
+/*
+  Las líneas en blanco de una cita vuelven como `>`, sin espacio detrás, y una
+  lista con líneas en blanco entre sus puntos, sin líneas que solo lleven la
+  sangría. Turndown escribía `> ` en cada línea, también en las vacías, y la
+  sangría de un punto acababa en una línea sola tras él: el archivo se llenaba
+  de espacios al final de línea con solo escribir una letra en la hoja.
+*/
+test('las citas y las listas separadas vuelven de la hoja sin espacios al final de línea', async (t) => {
+  const { context, page } = await openApp();
+  t.after(() => context.close());
+  const md = '# Sin espacios\n\n> Una cita\n>\n> en dos párrafos.\n>\n> > Y otra dentro.\n\n'
+    + '1. primero\n\n   con su párrafo\n\n2. segundo\n\n- uno\n\n- dos\n\nFinal.\n';
+  await page.evaluate(m => { markdownEditor.setValue(m); updateHtml(); }, md);
+  await page.waitForTimeout(300);
+  const markdown = await escribirAlFinalDeLaHoja(page, ' X');
+  assert.equal(markdown, md.replace('Final.', 'Final. X').trimEnd());
 });
 
 test('un <!-- sin cerrar no se come el resto del documento', async (t) => {
@@ -4514,7 +4561,7 @@ test('un <!-- sin cerrar no se come el resto del documento', async (t) => {
   assert.ok(texto.includes('<!-- este tampoco'), texto);
   assert.equal(await page.locator('#html-output li').count(), 1, 'la lista de después ha desaparecido');
   const markdown = await escribirAlFinalDeLaHoja(page, ' X');
-  assert.equal(sinSangriasSueltas(markdown), sinSangriasSueltas(md.replace('Final.', 'Final. X')));
+  assert.equal(sinSaltoFinal(markdown), sinSaltoFinal(md.replace('Final.', 'Final. X')));
 });
 
 /*
@@ -4560,7 +4607,7 @@ test('un comentario escrito como código se ve como código y vuelve igual', asy
   const codigos = await page.locator('#html-output code').allTextContents();
   assert.deepEqual(codigos, ['<!-- nota -->', 'a<!--b', '<!-- en bloque\n  de dos líneas -->\n']);
   const markdown = await escribirAlFinalDeLaHoja(page, ' X');
-  assert.equal(sinSangriasSueltas(markdown), sinSangriasSueltas(md.replace('Final.', 'Final. X')));
+  assert.equal(sinSaltoFinal(markdown), sinSaltoFinal(md.replace('Final.', 'Final. X')));
 });
 
 /*

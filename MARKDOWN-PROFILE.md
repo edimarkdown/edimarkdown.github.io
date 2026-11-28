@@ -40,6 +40,10 @@ esas rutas, no una conversión automática de los archivos del usuario.
   código cercado y tachado doble. Las importaciones generan tablas con tuberías y
   simplifican separadores y fórmulas de bloque. La reescritura visual puede cambiar
   la disposición del Markdown, aunque debe conservar su significado.
+- Los espacios duros (U+00A0) que el autor pone entre dos caracteres, como en
+  `10 km`, se conservan al editar la hoja; los que pone el navegador al editar,
+  junto a otro espacio o al borde de una línea, no llegan al Markdown
+  ([ADR 18](docs/adr/0018-lo-que-vuelve-de-la-hoja-no-lleva-espacios-que-el-autor-no-escribio.md)).
 - Guardar y abrir no pasan el documento por un formateador. Las rutas originales
   de imágenes y los delimitadores matemáticos se conservan.
 - Tablas de rejilla o multilínea, listas de definiciones, notas en línea de Pandoc,

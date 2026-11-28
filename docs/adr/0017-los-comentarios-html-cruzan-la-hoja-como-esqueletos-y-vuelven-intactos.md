@@ -119,8 +119,6 @@ una cita) seguida de `@@`. Nada de su texto pasa por ninguna conversión.
   empieza en un título y acaba en el párrafo siguiente), el comentario vuelve
   entero con su texto original, aunque el HTML de alrededor quede como lo
   arregle el navegador.
-- Turndown deja las líneas en blanco de una cita como `> `, con o sin
-  comentarios.
 
 ## Validación
 

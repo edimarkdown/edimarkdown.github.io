@@ -3,7 +3,7 @@
   y src-tauri/Cargo.toml; una prueba de test/desktop-updater.test.mjs vigila que
   las cuatro coincidan.
 */
-const APP_VERSION = '3.5.12';
+const APP_VERSION = '3.5.13';
 /*
   «No volver a mostrar» vale para siempre. Hasta la 3.5.0 la clave llevaba la
   versión y el aviso volvía con cada versión nueva; quien lo descartó entonces
@@ -5230,6 +5230,64 @@ function setAsideSheetComments(html) {
     return { html: container.innerHTML, comments };
 }
 
+/*
+  Los espacios duros que pone el navegador al editar. Un espacio escrito junto
+  a otro, o al principio o al final de una línea, no se vería en HTML, y para
+  que se vea el navegador lo cambia por un U+00A0, alternando con espacios
+  normales. Llegaban al Markdown: en Firefox con la ventana estrecha, «Fin»
+  deja el cursor tras el espacio en que se parte la línea, y escribir ahí un
+  espacio y una letra dejaba uno; escribir dos espacios en cualquier sitio,
+  también. `sanitizeHtmlForMarkdown` quería quitarlos todos, pero busca el
+  carácter y el HTML de la hoja los escribe como `&nbsp;`: no quitaba ninguno.
+
+  Se quitan solo los del navegador, que siempre tocan un espacio normal o el
+  borde de la línea. El que escribe el autor va entre dos caracteres
+  (`10 km`, `« hola »`) y se queda; dentro del código no se toca nada.
+*/
+const ESPACIO_NORMAL = /[ \t\r\n]/;
+
+function sinEspaciosDurosDeLaEdicion(html) {
+    if (typeof html !== 'string' || !html.includes('&nbsp;')) return html;
+    const container = createInertContainer(html);
+    const recorrido = container.ownerDocument.createTreeWalker(
+        container, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    );
+    const bloqueDe = (nodo) => {
+        let padre = nodo.parentNode;
+        while (padre && padre !== container && !BLOQUES_DE_LA_HOJA.has(padre.nodeName)) padre = padre.parentNode;
+        return padre;
+    };
+    // Los textos en orden; un salto de línea o un bloque los separa.
+    const tramos = [];
+    while (recorrido.nextNode()) {
+        const nodo = recorrido.currentNode;
+        if (nodo.nodeType === 1) {
+            if (nodo.nodeName === 'BR' || BLOQUES_DE_LA_HOJA.has(nodo.nodeName)) tramos.push(null);
+            continue;
+        }
+        tramos.push({ nodo, bloque: bloqueDe(nodo) });
+    }
+    tramos.forEach((tramo, indice) => {
+        if (!tramo || !tramo.nodo.data.includes('\u00A0')) return;
+        if (tramo.nodo.parentNode.closest('pre, code')) return;
+        const vecino = (paso) => {
+            const otro = tramos[indice + paso];
+            return otro && otro.bloque === tramo.bloque ? otro.nodo.data : '';
+        };
+        const antes = vecino(-1).slice(-1);
+        const despues = vecino(1).charAt(0);
+        const texto = tramo.nodo.data;
+        tramo.nodo.data = texto.replace(/\u00A0/g, (duro, posicion) => {
+            const previo = posicion > 0 ? texto[posicion - 1] : antes;
+            const siguiente = posicion < texto.length - 1 ? texto[posicion + 1] : despues;
+            const delNavegador = !previo || !siguiente
+                || ESPACIO_NORMAL.test(previo) || ESPACIO_NORMAL.test(siguiente);
+            return delNavegador ? ' ' : duro;
+        });
+    });
+    return container.innerHTML;
+}
+
 function restoreSheetComments(markdown, comments) {
     if (!comments.length) return markdown;
     /*
@@ -6168,7 +6226,7 @@ function updateMarkdown() {
     }
     const canUpdateMarkdown = !markdownEditor.hasFocus() || forceMarkdownUpdate;
     if (turndownService && canUpdateMarkdown) {
-        const sanitizedPreview = sanitizeHtmlForMarkdown(previewHtml);
+        const sanitizedPreview = sinEspaciosDurosDeLaEdicion(sanitizeHtmlForMarkdown(previewHtml));
         const { html: previewWithoutComments, comments: sheetComments } = setAsideSheetComments(sanitizedPreview);
         const { text: previewWithoutMath, segments: previewMathSegments } = protectMathSegments(previewWithoutComments);
         let markdownFromPreview = turndownKeepingDocumentStyles(previewWithoutMath, sheetComments);
@@ -8088,7 +8146,7 @@ async function importFileWithPandoc(file, { index = 1, total = 1 } = {}) {
     }
     if (format === 'pdf') {
         try {
-            const { importPdf } = await import('./pdf-import.js?v=3.5.12');
+            const { importPdf } = await import('./pdf-import.js?v=3.5.13');
             const name = getSafeDocumentName(file.name);
             // Crear el documento ocurre dentro del diálogo, que se queda a la
             // vista avisando: con un informe entero no es cosa de un instante.
@@ -11507,6 +11565,21 @@ window.onload = async () => {
                 return `\n\n<${apertura}>\n\n${content.trim()}\n\n</div>\n\n`;
             },
         });
+        /*
+          La cita, como la de Turndown, pero sin espacio en sus líneas en
+          blanco: escribía `> ` en cada una, y el archivo se llenaba de espacios
+          al final de línea con solo escribir una letra en la hoja. En Markdown
+          `>` y `> ` significan lo mismo.
+        */
+        turndownService.addRule('edimarkBlockquote', {
+            filter: 'blockquote',
+            replacement: (content) => {
+                const citado = content.replace(/^\n+|\n+$/g, '')
+                    .replace(/^/gm, '> ')
+                    .replace(/^(>[> ]*?) +$/gm, '$1');
+                return `\n\n${citado}\n\n`;
+            },
+        });
         turndownService.addRule('edimarkComment', {
             filter: node => node.nodeName === 'EDIMARK-COMMENT' && node.hasAttribute('data-edimark-comment'),
             replacement: (content, node) => {
@@ -11636,11 +11709,17 @@ window.onload = async () => {
                     .replace(/^\n+/, '')
                     .replace(/\n+$/, '\n')
                     .replace(/\n/gm, `\n${' '.repeat(prefix.length)}`)
-                    // Una línea con solo sangría es una línea en blanco.
-                    .replace(/\n[ \t]+(?=\n)/g, '\n')
+                    /*
+                      Una línea con solo sangría es una línea en blanco, también
+                      la última: el salto que cierra un punto separado del
+                      siguiente se quedaba con la sangría, sola en una línea.
+                    */
+                    .replace(/\n[ \t]+(?=\n|$)/g, '\n')
                     // La casilla ya trae su espacio; el texto, el suyo.
                     .replace(/^(\[[ x]\])\s+/, '$1 ');
-                return prefix + cuerpo + (node.nextSibling && !/\n$/.test(cuerpo) ? '\n' : '');
+                // Un punto separado del siguiente acaba ya en salto: el que se
+                // añade deja entre los dos la línea en blanco que los separa.
+                return prefix + cuerpo + (node.nextSibling ? '\n' : '');
             },
         });
     }
