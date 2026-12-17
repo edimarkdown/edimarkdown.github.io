@@ -4,6 +4,11 @@ Todos los cambios de EdiMarkdown (antes EdiMarkWeb), de la versión más recient
 
 El formato sigue la idea de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y la numeración, [versionado semántico](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Changed
+- In the About dialog, the author's name links to IES Bilateria (https://jjdeharo.github.io/).
+
 ## [3.5.13] - 2026-11-28
 
 - Al escribir en el editor visual ya no aparecen espacios duros en el Markdown. Para que se vea un espacio escrito junto a otro o al final de una línea, el navegador lo convierte en un espacio duro, invisible en el texto, y ese carácter llegaba al archivo: pasaba al escribir dos espacios seguidos, al acabar un párrafo con un espacio y, en Firefox con la ventana estrecha, al escribir al final de una línea. Los espacios duros que se ponen a propósito entre dos palabras, como en «10 km», se conservan.
